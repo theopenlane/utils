@@ -124,6 +124,36 @@ func PruneMapZeroAny(src map[string]any) map[string]any {
 	return pruned
 }
 
+// PruneAny removes map entries and list items that drop reports true for, at every depth, after pruning their children
+// maps are pruned in place, and lists are returned with the dropped items removed
+func PruneAny(value any, drop func(any) bool) any {
+	switch v := value.(type) {
+	case map[string]any:
+		for key, item := range v {
+			item = PruneAny(item, drop)
+			if drop(item) {
+				delete(v, key)
+
+				continue
+			}
+
+			v[key] = item
+		}
+	case []any:
+		kept := v[:0]
+
+		for _, item := range v {
+			if item = PruneAny(item, drop); !drop(item) {
+				kept = append(kept, item)
+			}
+		}
+
+		return kept
+	}
+
+	return value
+}
+
 // DeepMergeMapAny deep-merges override onto base, recursing into nested map[string]any values
 func DeepMergeMapAny(base, override map[string]any) map[string]any {
 	merged := make(map[string]any, len(base)+len(override))
