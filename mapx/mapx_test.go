@@ -118,6 +118,72 @@ func TestPruneMapZeroAny(t *testing.T) {
 	}
 }
 
+func TestPruneAny(t *testing.T) {
+	input := map[string]any{
+		"name":  "GitHub",
+		"empty": "",
+		"null":  nil,
+		"zero":  0,
+		"false": false,
+		"tags":  []any{"a", "", nil},
+		"edges": []any{
+			nil,
+			map[string]any{"node": map[string]any{"id": "1", "note": ""}},
+			map[string]any{"node": map[string]any{"note": ""}},
+		},
+		"nested": map[string]any{"drop": nil},
+	}
+
+	got := PruneAny(input, isNullOrEmptyForTest)
+	expected := map[string]any{
+		"name":  "GitHub",
+		"zero":  0,
+		"false": false,
+		"tags":  []any{"a"},
+		"edges": []any{
+			map[string]any{"node": map[string]any{"id": "1"}},
+		},
+	}
+
+	if !reflect.DeepEqual(got, expected) {
+		t.Fatalf("expected %v, got %v", expected, got)
+	}
+}
+
+func TestPruneAnyNullsOnly(t *testing.T) {
+	got := PruneAny([]any{nil, "", map[string]any{"a": nil, "b": ""}}, isNullForTest)
+	expected := []any{"", map[string]any{"b": ""}}
+
+	if !reflect.DeepEqual(got, expected) {
+		t.Fatalf("expected %v, got %v", expected, got)
+	}
+}
+
+func TestPruneAnyScalar(t *testing.T) {
+	if got := PruneAny("value", isNullForTest); got != "value" {
+		t.Fatalf("expected value, got %v", got)
+	}
+}
+
+func isNullForTest(value any) bool {
+	return value == nil
+}
+
+func isNullOrEmptyForTest(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return true
+	case string:
+		return v == ""
+	case []any:
+		return len(v) == 0
+	case map[string]any:
+		return len(v) == 0
+	}
+
+	return false
+}
+
 func TestDeepMergeMapAny(t *testing.T) {
 	base := map[string]any{
 		"displayName": "GitHub",
