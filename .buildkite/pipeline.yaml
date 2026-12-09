@@ -46,7 +46,7 @@ steps:
           queue: $LARGE_RUNNER_QUEUE
           workload: $RUNNER_WORKLOAD_STANDARD
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "registry.hub.docker.com/golangci/golangci-lint:v2.15.0"
               command: ["golangci-lint", "run", "-v", "--config", ".golangci.yaml", "--concurrency", "0"]
               propagate-environment: true
@@ -64,7 +64,7 @@ steps:
           workload: $RUNNER_WORKLOAD_STANDARD
         cancel_on_build_failing: true
         plugins:
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: golang:1.27.3
               always-pull: true
               propagate-environment: true
@@ -86,7 +86,7 @@ steps:
           - artifacts#v1.11.0:
               download: "coverage.out"
               step: "go_test"
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "sonarsource/sonar-scanner-cli:11.2"
               propagate-environment: true
               propagate-uid-gid: true
@@ -109,7 +109,7 @@ steps:
           - artifacts#v1.11.0:
               download: coverage.out
               step: "go_test"
-          - docker#v5.14.0:
+          - docker#v5.15.0:
               image: "sonarsource/sonar-scanner-cli:11.2"
               propagate-environment: true
               propagate-uid-gid: true
