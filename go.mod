@@ -17,7 +17,7 @@ require (
 	github.com/wundergraph/astjson v1.1.0
 	github.com/xeipuuv/gojsonschema v1.2.0
 	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	gotest.tools/v3 v3.5.2
 )
 
