@@ -7,11 +7,14 @@ import (
 	"strings"
 
 	"github.com/stoewer/go-strcase"
+
+	"github.com/theopenlane/utils/jsonx"
 )
 
 // ErrInvalidSpecification indicates that a specification is of the wrong type.
 var ErrInvalidSpecification = errors.New("specification must be a struct pointer")
 
+// Config sets which struct tag names the variables and which tag value skips a field
 type Config struct {
 	// FieldTagName is the name of the struct tag to use for the field name
 	FieldTagName string
@@ -21,11 +24,18 @@ type Config struct {
 
 // VarInfo maintains information about the configuration variable
 type VarInfo struct {
+	// FieldName is the field's name from the configured struct tag
 	FieldName string
-	FullPath  string
-	Key       string
-	Type      reflect.Type
-	Tags      reflect.StructTag
+	// FullPath is the dotted path to the field, built from the prefix and the field name
+	FullPath string
+	// Key is the uppercased environment variable name, including the prefix
+	Key string
+	// Type is the Go type of the field
+	Type reflect.Type
+	// Tags are the struct tags on the field
+	Tags reflect.StructTag
+	// ParentTags are the tags of the structs the variable is nested in, outermost first
+	ParentTags []reflect.StructTag
 }
 
 // GatherEnvInfo gathers information about the specified struct, including defaults and environment variable names.
@@ -98,7 +108,7 @@ func (c Config) GatherEnvInfo(prefix string, spec any) ([]VarInfo, error) {
 			innerPrefix := prefix
 
 			if !ftype.Anonymous {
-				innerPrefix = prefix + "_" + info.Tags.Get("json")
+				innerPrefix = prefix + "_" + jsonx.TagName(info.Tags)
 			}
 
 			embeddedPtr := f.Addr().Interface()
@@ -107,6 +117,10 @@ func (c Config) GatherEnvInfo(prefix string, spec any) ([]VarInfo, error) {
 			embeddedInfos, err := c.GatherEnvInfo(innerPrefix, embeddedPtr)
 			if err != nil {
 				return nil, err
+			}
+
+			for j := range embeddedInfos {
+				embeddedInfos[j].ParentTags = append([]reflect.StructTag{ftype.Tag}, embeddedInfos[j].ParentTags...)
 			}
 
 			infos = append(infos[:len(infos)-1], embeddedInfos...)

@@ -1,6 +1,6 @@
 module github.com/theopenlane/utils
 
-go 1.27.3
+go 1.27.5
 
 require (
 	entgo.io/ent v0.14.6
