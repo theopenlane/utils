@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -226,13 +227,9 @@ func (g Generator) writeHelmValues(schema *jsonschema.Schema, settings []envpars
 	}
 
 	values := make(map[string]any, len(defaults)+len(g.HelmOverrides))
-	for k, v := range defaults {
-		values[k] = v
-	}
+	maps.Copy(values, defaults)
 
-	for k, v := range g.HelmOverrides {
-		values[k] = v
-	}
+	maps.Copy(values, g.HelmOverrides)
 
 	var (
 		out     strings.Builder
