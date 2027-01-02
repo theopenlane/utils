@@ -3,6 +3,7 @@ package jsonx
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 )
 
@@ -485,6 +486,29 @@ func TestIsEmptyValue(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := IsEmptyValue(tc.value); got != tc.empty {
 				t.Fatalf("expected %v, got %v", tc.empty, got)
+			}
+		})
+	}
+}
+
+func TestTagName(t *testing.T) {
+	testCases := []struct {
+		name     string
+		tag      reflect.StructTag
+		expected string
+	}{
+		{name: "name", tag: `json:"cache"`, expected: "cache"},
+		{name: "name with options", tag: `json:"cache,omitempty"`, expected: "cache"},
+		{name: "options only", tag: `json:",omitempty"`},
+		{name: "skipped field", tag: `json:"-"`, expected: "-"},
+		{name: "other tag", tag: `koanf:"cache"`},
+		{name: "no tag"},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := TagName(tc.tag); got != tc.expected {
+				t.Fatalf("expected %q, got %q", tc.expected, got)
 			}
 		})
 	}

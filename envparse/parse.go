@@ -1,9 +1,11 @@
 package envparse
 
 import (
+	"encoding"
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/stoewer/go-strcase"
@@ -12,6 +14,13 @@ import (
 // ErrInvalidSpecification indicates that a specification is of the wrong type.
 var ErrInvalidSpecification = errors.New("specification must be a struct pointer")
 
+// squashOption is the tag option that flattens a struct into its parent
+const squashOption = "squash"
+
+// textUnmarshalerType is the interface of types that read themselves from text
+var textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
+
+// Config sets which struct tag names the variables and which tag value skips a field
 type Config struct {
 	// FieldTagName is the name of the struct tag to use for the field name
 	FieldTagName string
@@ -21,15 +30,31 @@ type Config struct {
 
 // VarInfo maintains information about the configuration variable
 type VarInfo struct {
+	// FieldName is the field's name from the configured struct tag
 	FieldName string
-	FullPath  string
-	Key       string
-	Type      reflect.Type
-	Tags      reflect.StructTag
+	// FullPath is the dotted path to the field, built from the prefix and the field name
+	FullPath string
+	// Path is the names from the configured struct tag that lead to the field, outermost first
+	Path []string
+	// Index is the struct field indexes that lead to the field, outermost first
+	Index []int
+	// Key is the uppercased environment variable name, including the prefix
+	Key string
+	// Type is the Go type of the field
+	Type reflect.Type
+	// Tags are the struct tags on the field
+	Tags reflect.StructTag
+	// ParentTags are the tags of the structs the variable is nested in, outermost first
+	ParentTags []reflect.StructTag
 }
 
 // GatherEnvInfo gathers information about the specified struct, including defaults and environment variable names.
 func (c Config) GatherEnvInfo(prefix string, spec any) ([]VarInfo, error) {
+	return c.gather(prefix, spec, nil)
+}
+
+// gather is GatherEnvInfo with the struct types it is nested in, so a recursive type is not followed forever
+func (c Config) gather(prefix string, spec any, parents []reflect.Type) ([]VarInfo, error) {
 	s := reflect.ValueOf(spec)
 
 	// Ensure the specification is a pointer to a struct
@@ -43,6 +68,7 @@ func (c Config) GatherEnvInfo(prefix string, spec any) ([]VarInfo, error) {
 	}
 
 	typeOfSpec := s.Type()
+	parents = append(parents, typeOfSpec)
 
 	// Create a slice to hold the information about the configuration variables
 	var infos []VarInfo
@@ -71,7 +97,7 @@ func (c Config) GatherEnvInfo(prefix string, spec any) ([]VarInfo, error) {
 		}
 
 		// Capture information about the config variable
-		fieldName := c.getFieldName(ftype)
+		fieldName, flatten := c.getFieldName(ftype)
 		if fieldName == c.Skipper {
 			continue
 		}
@@ -79,6 +105,8 @@ func (c Config) GatherEnvInfo(prefix string, spec any) ([]VarInfo, error) {
 		info := VarInfo{
 			FieldName: fieldName,
 			FullPath:  ftype.Name,
+			Path:      []string{fieldName},
+			Index:     []int{i},
 			Type:      ftype.Type,
 			Tags:      ftype.Tag,
 		}
@@ -92,37 +120,62 @@ func (c Config) GatherEnvInfo(prefix string, spec any) ([]VarInfo, error) {
 		}
 
 		info.Key = strings.ToUpper(info.Key)
-		infos = append(infos, info)
 
-		if f.Kind() == reflect.Struct {
+		if f.Kind() == reflect.Struct && (flatten || !UnmarshalsText(f.Type())) {
+			if slices.Contains(parents, f.Type()) {
+				continue
+			}
+
 			innerPrefix := prefix
 
-			if !ftype.Anonymous {
-				innerPrefix = prefix + "_" + info.Tags.Get("json")
+			if flatten {
+				info.Path = nil
+			} else {
+				innerPrefix = prefix + "_" + info.FieldName
 			}
 
 			embeddedPtr := f.Addr().Interface()
 
 			// Recursively gather information about the embedded struct
-			embeddedInfos, err := c.GatherEnvInfo(innerPrefix, embeddedPtr)
+			embeddedInfos, err := c.gather(innerPrefix, embeddedPtr, parents)
 			if err != nil {
 				return nil, err
 			}
 
-			infos = append(infos[:len(infos)-1], embeddedInfos...)
+			for j := range embeddedInfos {
+				embeddedInfos[j].Path = slices.Concat(info.Path, embeddedInfos[j].Path)
+				embeddedInfos[j].Index = slices.Concat(info.Index, embeddedInfos[j].Index)
+				embeddedInfos[j].ParentTags = append([]reflect.StructTag{ftype.Tag}, embeddedInfos[j].ParentTags...)
+			}
+
+			infos = append(infos, embeddedInfos...)
 
 			continue
 		}
+
+		infos = append(infos, info)
 	}
 
 	return infos, nil
 }
 
-func (c Config) getFieldName(ftype reflect.StructField) string {
-	if ftype.Tag.Get(c.FieldTagName) != "" {
-		return ftype.Tag.Get(c.FieldTagName)
+// UnmarshalsText is true when t reads itself from text, like time.Time, so a struct of that type is one variable
+func UnmarshalsText(t reflect.Type) bool {
+	return t.Implements(textUnmarshalerType) || reflect.PointerTo(t).Implements(textUnmarshalerType)
+}
+
+// getFieldName is the field's name without tag options, and whether its own fields are flattened into the parent
+func (c Config) getFieldName(ftype reflect.StructField) (string, bool) {
+	tag := ftype.Tag.Get(c.FieldTagName)
+	if tag == "" {
+		// default to skip if the koanf tag is not present
+		return c.Skipper, false
 	}
 
-	// default to skip if the koanf tag is not present
-	return c.Skipper
+	name, options, _ := strings.Cut(tag, ",")
+	if name != "" {
+		return name, false
+	}
+
+	return ftype.Name, ftype.Anonymous || slices.Contains(strings.Split(options, ","), squashOption)
 }

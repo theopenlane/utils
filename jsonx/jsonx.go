@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 
 	"github.com/wundergraph/astjson"
 )
@@ -278,4 +279,11 @@ func ToRawMessage(value any) (json.RawMessage, error) {
 	}
 
 	return raw, nil
+}
+
+// TagName is the name in a struct field's json tag, without options like omitempty
+func TagName(tag reflect.StructTag) string {
+	name, _, _ := strings.Cut(tag.Get("json"), ",")
+
+	return name
 }
